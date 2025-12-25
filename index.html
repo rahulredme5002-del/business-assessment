@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Business Performance Meter - Quiz</title>
+
+<!-- jsPDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #e6ecff;
+}
+
+.container {
+  width: 520px;
+  margin: 60px auto;
+  background: #fff;
+  padding: 20px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+input {
+  width: 90%;
+  padding: 8px;
+  margin: 8px 0;
+}
+
+button {
+  padding: 10px 16px;
+  margin: 6px;
+  cursor: pointer;
+  border: none;
+  border-radius: 6px;
+  font-weight: bold;
+}
+
+/* Buttons */
+.btn-primary { background: skyblue; }
+.btn-delete { background: red; color: white; }
+.btn-exit { background: #555; color: white; }
+
+/* Option buttons */
+.options {
+  display: flex;
+  justify-content: space-around;
+  margin: 20px 0;
+}
+
+.option-btn {
+  background: #f0f0f0;
+  border: 2px solid #ccc;
+  width: 120px;
+}
+
+.option-btn.active {
+  background: #2f80ed;
+  color: white;
+  border-color: #2f80ed;
+}
+
+/* Admin table */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 15px;
+}
+
+th {
+  background: #2f80ed;
+  color: white;
+  text-transform: uppercase;
+  padding: 8px;
+}
+
+td {
+  background: #f9f9f9;
+  padding: 6px;
+}
+
+table, th, td {
+  border: 1px solid #000;
+}
+
+.hide { display: none; }
+</style>
+</head>
+
+<body id="mainBody">
+
+<!-- LOGIN PAGE -->
+<div class="container" id="loginPage">
+  <h2>Business Performance Meter</h2>
+
+  <input id="uname" placeholder="Name (First letter Capital)">
+  <input id="mobile" placeholder="Mobile Number (10 digits)"
+         maxlength="10"
+         oninput="this.value=this.value.replace(/\\D/g,'')">
+  <input id="email" placeholder="Email">
+
+  <br>
+  <button class="btn-primary" onclick="login()">Start Exam</button><br><br>
+  <button class="btn-primary" onclick="showAdmin()">Admin Login</button>
+</div>
+
+<!-- ADMIN PAGE -->
+<div class="container hide" id="adminPage">
+  <h2>Admin Login</h2>
+
+  <input id="adminName" placeholder="Admin Name">
+  <input id="adminPass" type="password" placeholder="Password">
+  <br>
+  <button class="btn-primary" onclick="adminLogin()">Login</button>
+
+  <div id="adminDashboard" class="hide">
+    <h3>User Details</h3>
+
+    <table>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Score</th>
+        <th>Action</th>
+      </tr>
+      <tbody id="userTable"></tbody>
+    </table>
+
+    <br>
+    <button onclick="goHome()">Back</button>
+  </div>
+</div>
+
+<!-- QUIZ PAGE -->
+<div class="container hide" id="quizPage">
+  <h3 id="qno"></h3>
+  <p id="question"></p>
+
+  <div class="options">
+    <button class="option-btn" onclick="selectOption(1,this)">Rarely</button>
+    <button class="option-btn" onclick="selectOption(3,this)">Sometimes</button>
+    <button class="option-btn" onclick="selectOption(5,this)">Always</button>
+  </div>
+
+  <button class="btn-primary" onclick="next()">Next</button>
+</div>
+
+<!-- RESULT PAGE -->
+<div class="container hide" id="resultPage">
+  <h2>Result</h2>
+  <h3 id="scoreText"></h3>
+  <h1 id="resultText"></h1>
+
+  <button class="btn-primary" onclick="downloadCertificate()">Download Certificate</button>
+  <br><br>
+  <button class="btn-exit" onclick="exitExam()">Exit</button>
+</div>
+
+<script>
+/* QUESTIONS */
+const questions = [
+ "I have a vision plan for the next 3 to 5 years",
+ "I review our goals at least once every quarter and adapt based on business realities",
+ "I have a system to generate leads consistently",
+ "My employees use standardized marketing and sales scripts/presentations",
+ "I consistently achieve our monthly sales targets",
+ "I know profitability of each product/service i sell",
+ "I maintain cash reserves for the next 3–6 months",
+ " I have an annual budget and review our performance on a monthly basis",
+ "I have standard operating procedures (SOPs) for all key processes",
+ " My employees complete tasks with minimal supervision",
+ "I have a reliable process that prevents delays and quality issues in our work delivery",
+ "My company and customer data is stored securely with automatic backup",
+ "I use software applications to automate routine work in the office",
+ "My business will run smoothly without any problem, even in my absence",
+ " All my employees have clear roles, responsibilities and measurable KPIs"
+];
+
+let index = 0;
+let answers = [];
+let selectedValue = null;
+let finalScore = 0;
+let finalResult = "";
+
+/* LOGIN */
+function login() {
+  let n = document.getElementById("uname").value.trim();
+  let m = document.getElementById("mobile").value.trim();
+  let e = document.getElementById("email").value.trim();
+
+  if (!n || !m || !e) return alert("All fields required");
+  if (n[0] !== n[0].toUpperCase()) return alert("Name first letter must be CAPITAL");
+  if (!/^\d{10}$/.test(m)) return alert("Mobile must be 10 digits");
+  if (localStorage.getItem(e)) return alert("User can attend only once");
+
+  localStorage.setItem("currentUser", JSON.stringify({ name: n, email: e }));
+  loginPage.classList.add("hide");
+  quizPage.classList.remove("hide");
+  loadQuestion();
+}
+
+/* QUIZ */
+function loadQuestion() {
+  document.getElementById("qno").innerText = `Question ${index + 1} of 15`;
+  document.getElementById("question").innerText = questions[index];
+  selectedValue = null;
+  document.querySelectorAll(".option-btn").forEach(b => b.classList.remove("active"));
+}
+
+function selectOption(value, btn) {
+  selectedValue = value;
+  document.querySelectorAll(".option-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+}
+
+function next() {
+  if (selectedValue === null) return alert("Please select an option");
+  answers[index] = selectedValue;
+  index++;
+  if (index < questions.length) loadQuestion();
+  else submitQuiz();
+}
+
+/* RESULT */
+function submitQuiz() {
+  finalScore = answers.reduce((a,b)=>a+b,0);
+  let u = JSON.parse(localStorage.getItem("currentUser"));
+
+  localStorage.setItem(u.email, JSON.stringify({ name: u.name, score: finalScore }));
+
+  quizPage.classList.add("hide");
+  resultPage.classList.remove("hide");
+
+  scoreText.innerText = "Score : " + finalScore;
+
+  if (finalScore < 30) {
+    finalResult = "POOR";
+    mainBody.style.background = "red";
+  } else if (finalScore < 60) {
+    finalResult = "GOOD";
+    mainBody.style.background = "orange";
+  } else {
+    finalResult = "EXCELLENT";
+    mainBody.style.background = "green";
+  }
+
+  resultText.innerText = finalResult;
+}
+
+/* CERTIFICATE */
+function downloadCertificate() {
+  const { jsPDF } = window.jspdf;
+  let doc = new jsPDF("landscape");
+  let u = JSON.parse(localStorage.getItem("currentUser"));
+  let date = new Date().toLocaleDateString();
+
+  doc.setLineWidth(2);
+  doc.rect(10,10,277,190);
+  doc.setLineWidth(0.5);
+  doc.rect(15,15,267,180);
+
+  doc.setFontSize(26);
+  doc.text("BUSINESS PERFORMANCE METER",148,40,{align:"center"});
+  doc.setFontSize(16);
+  doc.text("Quiz Examination",148,52,{align:"center"});
+
+  doc.setFontSize(16);
+  doc.text("This is to certify that",148,75,{align:"center"});
+  doc.setFontSize(22);
+  doc.text(u.name,148,90,{align:"center"});
+  doc.setFontSize(16);
+  doc.text("has successfully completed the quiz examination.",148,105,{align:"center"});
+
+  doc.text(`Score : ${finalScore}`,100,130);
+  doc.text(`Result : ${finalResult}`,100,145);
+  doc.text(`Date : ${date}`,100,160);
+
+  doc.save("Business_Performance_Meter_Certificate.pdf");
+}
+
+/* EXIT */
+function exitExam() {
+  localStorage.removeItem("currentUser");
+  location.reload();
+}
+
+/* ADMIN */
+function showAdmin() {
+  loginPage.classList.add("hide");
+  adminPage.classList.remove("hide");
+}
+
+function adminLogin() {
+  if (adminName.value === "Rahul" && adminPass.value === "Rahul05") {
+    adminDashboard.classList.remove("hide");
+    loadUsers();
+  } else alert("Invalid Admin");
+}
+
+function loadUsers() {
+  userTable.innerHTML = "";
+  for (let k in localStorage) {
+    if (k.includes("@")) {
+      let d = JSON.parse(localStorage[k]);
+      userTable.innerHTML += `
+      <tr>
+        <td>${d.name}</td>
+        <td>${k}</td>
+        <td>${d.score}</td>
+        <td><button class="btn-delete" onclick="deleteUser('${k}')">Delete</button></td>
+      </tr>`;
+    }
+  }
+}
+
+function deleteUser(key) {
+  localStorage.removeItem(key);
+  loadUsers();
+}
+
+function goHome() {
+  location.reload();
+}
+</script>
+
+</body>
+</html>
